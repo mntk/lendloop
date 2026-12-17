@@ -24,10 +24,10 @@ LendLoop is a neighborhood tool-lending board built with **Next.js 15 (App Route
 
 ```mermaid
 flowchart LR
-    WEB["Next.js 15 App Router\n• Public Board (read-only)\n• Authenticated Views\n• Clerk SignIn / UserButton"] -->|Clerk JWT| CONVEX["Convex Backend\n• Server-Enforced RBAC\n• Tools, Loans, Audit Logs\n• Idempotent Automation Events"]
-    CONVEX -->|Reactive Queries| WEB
-    CONVEX -->|"POST /webhook/lendloop-request-events\nHMAC-SHA256 + 5m Replay Window"| N8N["n8n (Docker Compose)\n• 01-request-notification.json\n• 02-overdue-reminders.json\n• 03-error-handler.json (DLQ)"]
-    N8N -->|"GET /api/n8n/overdue-loans\nPOST /api/n8n/reminder-status\nPOST /api/n8n/automation-events\nHMAC-SHA256 + idempotencyKey"| CONVEX
+    WEB["Next.js 15 App Router<br/>• Public Board (read-only)<br/>• Authenticated Views<br/>• Clerk SignIn / UserButton"] -->|"Clerk JWT"| CONVEX["Convex Backend<br/>• Server-Enforced RBAC<br/>• Tools, Loans, Audit Logs<br/>• Idempotent Automation Events"]
+    CONVEX -->|"Reactive Queries"| WEB
+    CONVEX -->|"POST /webhook/lendloop-request-events<br/>HMAC-SHA256 + 5m Replay Window"| N8N["n8n (Docker Compose)<br/>• 01-request-notification.json<br/>• 02-overdue-reminders.json<br/>• 03-error-handler.json (DLQ)"]
+    N8N -->|"GET /api/n8n/overdue-loans<br/>POST /api/n8n/reminder-status<br/>POST /api/n8n/automation-events<br/>HMAC-SHA256 + idempotencyKey"| CONVEX
 ```
 
 ### Security & Architectural Proof Points
