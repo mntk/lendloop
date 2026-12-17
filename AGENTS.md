@@ -1,13 +1,16 @@
-<!-- convex-ai-start -->
+# LendLoop — Project Instructions
 
-This project uses [Convex](https://convex.dev) as its backend.
+## Security & Architecture Invariants
+- Enforce all authentication, RBAC, and ownership checks inside Convex server functions (`convex/lib/auth.ts`, `convex/lib/domain.ts`), resolving callers strictly from `ctx.auth.getUserIdentity()`. Never trust client-supplied user IDs or roles.
+- Keep unauthenticated tool queries strictly minimized via `projectPublicTool` (`_id`, `name`, `category` only).
+- Sign and verify every Convex ↔ n8n HTTP exchange using HMAC-SHA256 with a ±300s replay window, constant-time comparison, and deterministic `idempotencyKey` values.
+- Never commit secrets or credentials into code or `n8n/workflows/*.json`.
+- Always read `convex/_generated/ai/guidelines.md` before modifying `convex/` functions.
 
-When working on Convex code, **always read
-`convex/_generated/ai/guidelines.md` first** for important guidelines on
-how to correctly use Convex APIs and patterns. The file contains rules that
-override what you may have learned about Convex from training data.
-
-Convex agent skills for common tasks can be installed by running
-`npx convex ai-files install`.
-
-<!-- convex-ai-end -->
+## Key Commands (Windows PowerShell: use `npm.cmd`)
+- Install dependencies: `npm.cmd ci`
+- Typecheck: `npm.cmd run typecheck`
+- Automated test suite: `npm.cmd test`
+- Production build: `npm.cmd run build`
+- Local Convex dev: `npx convex dev`
+- Local Next.js dev: `npm.cmd run dev`

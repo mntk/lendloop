@@ -1,32 +1,44 @@
-# LendLoop
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/hero-banner-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="./docs/assets/hero-banner-light.svg">
+  <img alt="LendLoop — Neighborhood tool-lending board with server-enforced Convex RBAC and two-way HMAC-SHA256 n8n workflows" src="./docs/assets/hero-banner-dark.svg" width="100%">
+</picture>
 
-**Borrow what you need. Lend what you don't.**
+<p align="center">
+  <strong>Borrow what you need. Lend what you don't.</strong>
+</p>
+<p align="center">
+  <a href="#architecture">Architecture</a> ·
+  <a href="#security--architectural-proof-points">Security Proof Points</a> ·
+  <a href="#local-setup">Local Setup</a> ·
+  <a href="#automated-checks">Automated Checks</a> ·
+  <a href="#what-i-would-change-to-run-this-in-production">Production Roadmap</a> ·
+  <a href="SECURITY.md">Security Policy</a>
+</p>
 
-LendLoop is a neighborhood tool-lending board built with **Next.js (App Router)**, **TypeScript**, **Clerk**, **Convex**, and **n8n**. Every authorization boundary is enforced inside Convex server functions, public visitors see strictly minimized tool data (name and category only), and Convex ↔ n8n automations are authenticated in both directions with HMAC-SHA256 signatures, replay protection, idempotency keys, retries, and a dedicated error workflow.
+LendLoop is a neighborhood tool-lending board built with **Next.js 15 (App Router)**, **TypeScript**, **Clerk**, **Convex**, and **n8n**. Every authorization boundary is enforced inside Convex server functions, public visitors see strictly minimized tool data (name and category only), and Convex ↔ n8n automations are authenticated in both directions with HMAC-SHA256 signatures, replay protection, idempotency keys, retries, and a dedicated error workflow.
 
 ---
 
 ## Architecture
 
-```text
-┌─────────────────────────────┐         Clerk JWT          ┌─────────────────────────────────────┐
-│   Next.js 15 (App Router)   │ ─────────────────────────▶ │               Convex                │
-│  • Public Board (read-only) │ ◀───────────────────────── │  • Auth + Server-Enforced RBAC      │
-│  • Authenticated Views      │      Reactive Queries      │  • Tools, Loans, Audit Logs         │
-│  • Clerk SignIn/UserButton  │                            │  • Automation Events (idempotent)   │
-└─────────────────────────────┘                            └───────────┬──────────────▲──────────┘
-                                                                       │              │
-                              POST /webhook/lendloop-request-events    │              │ GET /api/n8n/overdue-loans
-                              HMAC-SHA256 + Timestamp (5m window)      │              │ POST /api/n8n/reminder-status
-                              Minimal recipient payload                │              │ POST /api/n8n/automation-events
-                                                                       ▼              │ HMAC-SHA256 + idempotencyKey
-                                                           ┌──────────────────────────┴──────────┐
-                                                           │         n8n (Docker Compose)        │
-                                                           │  01-request-notification.json       │
-                                                           │  02-overdue-reminders.json (daily)  │
-                                                           │  03-error-handler.json (DLQ/alerts) │
-                                                           └─────────────────────────────────────┘
+```mermaid
+flowchart LR
+    WEB["Next.js 15 App Router\n• Public Board (read-only)\n• Authenticated Views\n• Clerk SignIn / UserButton"] -->|Clerk JWT| CONVEX["Convex Backend\n• Server-Enforced RBAC\n• Tools, Loans, Audit Logs\n• Idempotent Automation Events"]
+    CONVEX -->|Reactive Queries| WEB
+    CONVEX -->|"POST /webhook/lendloop-request-events\nHMAC-SHA256 + 5m Replay Window"| N8N["n8n (Docker Compose)\n• 01-request-notification.json\n• 02-overdue-reminders.json\n• 03-error-handler.json (DLQ)"]
+    N8N -->|"GET /api/n8n/overdue-loans\nPOST /api/n8n/reminder-status\nPOST /api/n8n/automation-events\nHMAC-SHA256 + idempotencyKey"| CONVEX
 ```
+
+### Security & Architectural Proof Points
+
+| Concern | Implementation | Verified By |
+| --- | --- | --- |
+| **Server-Enforced RBAC & IDOR Guards** | Caller resolved strictly from `ctx.auth.getUserIdentity()` in `convex/lib/auth.ts`; ownership & role guards in `convex/lib/domain.ts` | `tests/rbac-and-domain.test.ts` |
+| **Public Data Minimization** | `tools.listPublicAvailable` projects strictly `{ _id, name, category }` via `projectPublicTool` (`status === "available"` only) | `tests/rbac-and-domain.test.ts` |
+| **Two-Way HMAC-SHA256 & Replay Defense** | `${unixTimestamp}.${rawBody}` signing with `±300s` replay window and constant-time digest comparison (`convex/lib/hmac.ts`) | `tests/hmac.test.ts` |
+| **Loan Overlap & State Machine** | Validated date ranges, strict state transitions, and approved-loan overlap checks before booking | `tests/rbac-and-domain.test.ts` |
+| **Idempotent Write-Backs & Secret Hygiene** | Deterministic `idempotencyKey` deduplication in `automationEvents` and secret-free `$env`-only n8n JSONs | `tests/rbac-and-domain.test.ts`, `tests/n8n-workflows.test.ts` |
 
 ### Repository Layout
 
